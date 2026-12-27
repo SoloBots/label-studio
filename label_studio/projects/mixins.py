@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING, Mapping, Optional
 
 from core.redis import start_job_async_or_sync
+from django.conf import settings
 from django.db.models import QuerySet
 from django.utils.functional import cached_property
 from projects.functions.utils import get_unique_ids_list
@@ -86,6 +87,9 @@ class ProjectMixin:
         # LSO always runs a single organization, so cross-org access does not exist by design;
         # the only membership this has to reject is one that was revoked.
         user.project = self  # link for activity log
+        if self.organization_id and settings.OIDC_ORGANIZATION_GROUPS:
+            # Fork: with several organizations, their projects would be open to everybody who knows the id
+            return self.organization.has_permission(user)
         return not (self.organization_id and self.organization.has_deleted(user))
 
     def _can_use_overlap(self):

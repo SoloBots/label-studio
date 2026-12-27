@@ -15,12 +15,18 @@ def configure(settings):
 
     issuer = get_env('OIDC_ISSUER', '')
     settings['OIDC_ENABLED'] = bool(issuer)
+    # Also read outside of this app
+    settings['OIDC_ORGANIZATION_GROUPS'] = []
     if not issuer:
         return
 
     client_id = get_env('OIDC_CLIENT_ID', '')
     if not client_id:
         raise ImproperlyConfigured('OIDC_CLIENT_ID must be set when OIDC_ISSUER is set')
+
+    organization_groups = _group_list('OIDC_ORGANIZATION_GROUPS')
+    if len({organization_title(group) for group in organization_groups}) != len(organization_groups):
+        raise ImproperlyConfigured('OIDC_ORGANIZATION_GROUPS must not contain two groups with the same name')
 
     settings.update(
         # Exactly as the provider writes it, it is compared with the "iss" claim of every token
@@ -36,6 +42,9 @@ def configure(settings):
         OIDC_ALLOWED_GROUPS=_group_list('OIDC_ALLOWED_GROUPS'),
         # Members become superusers, everybody else stops being one. Empty: superusers are not touched.
         OIDC_ADMIN_GROUPS=_group_list('OIDC_ADMIN_GROUPS'),
+        # Each group gets its own organization with the name of the group. Members of the admin groups are in all
+        # of them, everybody else needs one of the groups to log in. Empty: everybody is in the first organization.
+        OIDC_ORGANIZATION_GROUPS=organization_groups,
         # Create an account at the first login
         OIDC_CREATE_USERS=get_bool_env('OIDC_CREATE_USERS', True),
         # Keep the login with email and password as a second way in, at /user/login/?password=1
@@ -48,6 +57,11 @@ def configure(settings):
         STEP_UP_METHOD='oidc_login.step_up.step_up_method',
         STEP_UP_REAUTHENTICATE_URL='oidc_login.step_up.reauthenticate_url',
     )
+
+
+def organization_title(group):
+    """The name of the group without its parents: /teams/red -> red"""
+    return group.rstrip('/').rsplit('/', 1)[-1]
 
 
 def _group_list(name):

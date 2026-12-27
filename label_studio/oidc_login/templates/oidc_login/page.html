@@ -1,0 +1,19 @@
+{% extends 'simple.html' %}
+
+{% block head %}
+<style>
+  .oidc-page { box-sizing: border-box; max-width: 26rem; margin: 15vh auto 0; padding: 2rem; text-align: center;
+    border: 1px solid var(--color-neutral-border, #ddd); border-radius: 12px; }
+  .oidc-page h1 { margin: 0 0 1rem; font-size: 1.5rem; }
+  .oidc-page p { margin: 0 0 1.5rem; line-height: 1.5; }
+  .oidc-page .action { display: block; box-sizing: border-box; width: 100%; margin-top: 0.75rem; padding: 0.7rem 1rem;
+    border: 1px solid #4c5fa9; border-radius: 6px; background: transparent; color: inherit; font: inherit;
+    text-decoration: none; cursor: pointer; }
+  .oidc-page .action.primary { background: #4c5fa9; color: #fff; }
+  .oidc-page .action:hover, .oidc-page .action:focus-visible { outline: 2px solid #8b9be0; }
+</style>
+{% endblock %}
+
+{% block content %}
+<main class="oidc-page">{% block page %}{% endblock %}</main>
+{% endblock %}

@@ -40,8 +40,9 @@ def test_list_projects_with_params(django_live_url, business_client):
 
     projects = list(ls.projects.list())
     assert len(projects) == 2
-    assert projects[0].title == 'Project 2'
-    assert projects[1].title == 'Project 1'
+    # Fork: sorted by title, not newest first
+    assert projects[0].title == 'Project 1'
+    assert projects[1].title == 'Project 2'
 
     projects = list(ls.projects.list(filter='pinned_only'))
     assert not projects

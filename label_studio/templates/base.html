@@ -112,6 +112,12 @@
       {% endif %}
       {% block app_user_extra %}{% endblock %}
     },
+    {% if settings.OIDC_ORGANIZATION_GROUPS %}
+    organization_menu: {
+      title: {{ user.active_organization.title|json_dumps_ensure_ascii|safe }},
+      url: "{% url 'oidc-organization' %}",
+    },
+    {% endif %}
     // Stub until effectiveHotkeys.bootstrap() wires the real lookup.
     lookupHotkey: function () { return null; },
     debug: {{settings.DEBUG|yesno:"true,false"}},

@@ -5,11 +5,14 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.core.cache import cache
+from django.core.exceptions import ImproperlyConfigured
 from django.test import Client
 from oidc_login import provider
-from oidc_login.models import OIDCIdentity
+from oidc_login.conf import configure
+from oidc_login.models import OIDCIdentity, OIDCOrganization
 from organizations.models import Organization, OrganizationMember
 from organizations.tests.factories import OrganizationFactory
+from projects.tests.factories import ProjectFactory
 from users.models import User
 from users.step_up import SESSION_KEY as STEP_UP_KEY
 
@@ -81,6 +84,7 @@ def oidc_settings(settings):
     settings.OIDC_GROUPS_CLAIM = 'groups'
     settings.OIDC_ALLOWED_GROUPS = []
     settings.OIDC_ADMIN_GROUPS = []
+    settings.OIDC_ORGANIZATION_GROUPS = []
     settings.OIDC_CREATE_USERS = True
     settings.OIDC_PASSWORD_LOGIN = False
     settings.DISABLE_SIGNUP_WITHOUT_LINK = True
@@ -326,6 +330,143 @@ def test_superusers_stay_when_no_admin_group_is_set(client, sso, organization):
     assert logged_in_user(client).is_superuser
 
 
+# --- An organization for each group
+
+RED, BLUE = '/teams/red', '/teams/blue'
+
+
+@pytest.fixture
+def teams(settings):
+    settings.OIDC_ORGANIZATION_GROUPS = [RED, BLUE]
+    settings.OIDC_ADMIN_GROUPS = ['/admin']
+
+
+def log_in_as(sso, name, *groups):
+    client = Client()
+    sso.claims = {'sub': name, 'email': f'{name}@example.com', 'preferred_username': name, 'groups': list(groups)}
+    response = sso.log_in(client)
+    return client, response
+
+
+def titles(user):
+    members = OrganizationMember.objects.filter(user=user, deleted_at__isnull=True)
+    return sorted(members.values_list('organization__title', flat=True))
+
+
+def test_everybody_gets_the_organizations_of_their_groups(sso, teams):
+    for name, groups, expected, active in (
+        ('ada', [RED], ['red'], 'red'),
+        ('bob', [BLUE, '/other'], ['blue'], 'blue'),
+        ('cleo', [BLUE, RED], ['blue', 'red'], 'red'),
+        ('dan', ['/admin'], ['blue', 'red'], 'red'),
+        ('eve', ['/admin', BLUE], ['blue', 'red'], 'blue'),
+    ):
+        user = logged_in_user(log_in_as(sso, name, *groups)[0])
+        assert (titles(user), user.active_organization.title) == (expected, active), name
+        assert user.is_superuser == ('/admin' in groups)
+    assert Organization.objects.count() == 2
+
+
+@pytest.mark.parametrize('groups', [[], ['/teams'], ['/red'], ['red'], ['/teams/red/juniors']])
+def test_nobody_without_a_group_gets_in(sso, teams, groups):
+    client, response = log_in_as(sso, 'ada', *groups)
+    assert response.status_code == 403
+    assert not User.objects.filter(email='ada@example.com').exists()
+
+
+def test_memberships_follow_the_groups(sso, teams):
+    user = logged_in_user(log_in_as(sso, 'ada', RED)[0])
+    log_in_as(sso, 'ada', BLUE)
+    user.refresh_from_db()
+    assert (titles(user), user.active_organization.title) == (['blue'], 'blue')
+
+
+def test_leaving_all_groups_ends_access_of_open_sessions(sso, teams):
+    client, _ = log_in_as(sso, 'ada', '/admin')
+    user = logged_in_user(client)
+    project = ProjectFactory(organization=user.active_organization)
+    assert client.get(f'/api/projects/{project.pk}/').status_code == 200
+
+    assert log_in_as(sso, 'ada')[1].status_code == 403
+    user.refresh_from_db()
+    assert (titles(user), user.active_organization, user.is_superuser) == ([], None, False)
+    assert client.get(f'/api/projects/{project.pk}/').status_code in (403, 404)
+    assert client.get('/')['Location'].startswith('/user/login/')
+    user.refresh_from_db()
+    assert user.active_organization is None
+
+
+def test_the_group_brings_back_a_removed_member(sso, teams):
+    user = logged_in_user(log_in_as(sso, 'ada', RED)[0])
+    OrganizationMember.objects.get(user=user).soft_delete()
+    log_in_as(sso, 'ada', RED)
+    user.refresh_from_db()
+    assert (titles(user), user.active_organization.title) == (['red'], 'red')
+
+
+def test_a_renamed_organization_stays_with_its_group(sso, teams):
+    user = logged_in_user(log_in_as(sso, 'ada', RED)[0])
+    # Would let the red team in on the blue team if organizations were found by title
+    Organization.objects.filter(pk=user.active_organization_id).update(title='blue')
+    other = logged_in_user(log_in_as(sso, 'bob', BLUE)[0])
+    assert other.active_organization_id != user.active_organization_id
+    log_in_as(sso, 'ada', RED)
+    user.refresh_from_db()
+    assert user.active_organization.oidc_organization.group == RED
+    assert OIDCOrganization.objects.count() == 2
+
+
+def test_organizations_without_a_group_are_left_alone(sso, teams, organization):
+    user = logged_in_user(log_in_as(sso, 'ada', RED)[0])
+    organization.add_user(user)
+    User.objects.filter(pk=user.pk).update(active_organization=organization)
+    log_in_as(sso, 'ada', RED)
+    user.refresh_from_db()
+    assert titles(user) == sorted(['red', organization.title])
+    assert user.active_organization == organization
+
+
+def test_projects_of_other_organizations_are_closed(sso, teams):
+    red, _ = log_in_as(sso, 'ada', RED)
+    blue, _ = log_in_as(sso, 'bob', BLUE)
+    project = ProjectFactory(organization=logged_in_user(red).active_organization)
+    assert project.has_permission(logged_in_user(red))
+    assert not project.has_permission(logged_in_user(blue))
+    assert red.get(f'/api/projects/{project.pk}/').status_code == 200
+    assert blue.get(f'/api/projects/{project.pk}/').status_code in (403, 404)
+    assert blue.get('/api/projects/').json()['count'] == 0
+
+
+def test_switching_the_organization(sso, teams):
+    client, _ = log_in_as(sso, 'cleo', RED, BLUE)
+    page = client.get('/oidc/organization/').content.decode()
+    assert 'red (current)' in ' '.join(page.split()) and 'blue' in page
+    blue = Organization.objects.get(title='blue')
+    assert client.post('/oidc/organization/', {'organization': blue.pk}).status_code == 302
+    assert logged_in_user(client).active_organization == blue
+    # The choice survives the next login
+    log_in_as(sso, 'cleo', RED, BLUE)
+    assert logged_in_user(client).active_organization == blue
+
+
+def test_switching_only_works_for_own_organizations(sso, teams):
+    log_in_as(sso, 'bob', BLUE)
+    client, _ = log_in_as(sso, 'ada', RED)
+    blue = Organization.objects.get(title='blue')
+    for value in (blue.pk, '', 'x', 999999):
+        assert client.post('/oidc/organization/', {'organization': value}).status_code == 404
+    assert logged_in_user(client).active_organization.title == 'red'
+    assert Client().get('/oidc/organization/').status_code == 302
+
+
+def test_two_groups_with_the_same_name_are_refused(monkeypatch):
+    monkeypatch.setenv('OIDC_ISSUER', ISSUER)
+    monkeypatch.setenv('OIDC_CLIENT_ID', 'labelstudio')
+    monkeypatch.setenv('OIDC_ORGANIZATION_GROUPS', '/a/red,/b/red')
+    with pytest.raises(ImproperlyConfigured):
+        configure({'INSTALLED_APPS': []})
+
+
 # --- The original login pages
 
 
@@ -375,7 +516,9 @@ def test_fresh_login_counts_as_proof(client, sso, organization):
     assert STEP_UP_KEY in client.session
 
 
-@pytest.mark.parametrize('auth_time', [int(time.time()) - 3600, None, 'now'])
+@pytest.mark.parametrize(
+    'auth_time', [int(time.time()) - 3600, None, 'now'], ids=['an hour ago', 'missing', 'not a number']
+)
 def test_old_login_at_the_provider_is_no_proof(client, sso, organization, auth_time):
     sso.claims = {'auth_time': auth_time}
     sso.log_in(client)

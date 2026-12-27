@@ -5,6 +5,7 @@ This is [HumanSignal/label-studio](https://github.com/HumanSignal/label-studio) 
 | Change | Where |
 | --- | --- |
 | Login through Keycloak, or any other OpenID Connect provider | `label_studio/oidc_login/` ([README](label_studio/oidc_login/README.md)), plus the last lines of `core/settings/label_studio.py` and `core/urls.py` |
+| An organization for each Keycloak group, and a check that nobody opens projects of other organizations | `label_studio/oidc_login/`, `projects/mixins.py` (`has_permission`), `organizations/middleware.py`, `templates/base.html`, `Menubar.jsx` |
 | Search field on the projects page, projects sorted by title | `Projects.jsx`, `Projects.prefix.css`, `projects/api.py` |
 | More room for tracks in video annotation | `Frames.prefix.css` |
 | Own workflow that builds the image, upstream workflows and Dependabot removed | `.github/` |

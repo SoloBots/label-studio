@@ -1,0 +1,14 @@
+{% extends 'oidc_login/page.html' %}
+
+{% block page %}
+<h1>Organization</h1>
+<p>Label Studio shows the projects of one organization at a time.</p>
+<form method="post">
+  {% csrf_token %}
+  {% for organization in organizations %}
+  <button type="submit" name="organization" value="{{ organization.pk }}" class="action{% if organization.pk == user.active_organization_id %} primary{% endif %}">
+    {{ organization.title }}{% if organization.pk == user.active_organization_id %} (current){% endif %}
+  </button>
+  {% endfor %}
+</form>
+{% endblock %}

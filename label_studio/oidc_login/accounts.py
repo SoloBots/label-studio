@@ -4,8 +4,9 @@ import logging
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from oidc_login.models import OIDCIdentity
-from organizations.models import Organization
+from oidc_login.conf import organization_title
+from oidc_login.models import OIDCIdentity, OIDCOrganization
+from organizations.models import Organization, OrganizationMember
 from users.forms import normalize_user_email
 from users.models import User
 
@@ -18,7 +19,8 @@ class LoginDenied(Exception):
 
 def user_for_claims(claims):
     groups = _groups(claims)
-    if settings.OIDC_ALLOWED_GROUPS and not groups & set(settings.OIDC_ALLOWED_GROUPS):
+    if not _may_log_in(groups):
+        _withdraw_access(claims)
         raise LoginDenied('You are not in a group that may use Label Studio. Ask an administrator to add you.')
 
     try:
@@ -31,9 +33,27 @@ def user_for_claims(claims):
 
     if not user.is_active:
         raise LoginDenied('Your Label Studio account is deactivated. Ask an administrator to activate it.')
-    _join_organization(user)
+    if settings.OIDC_ORGANIZATION_GROUPS:
+        _sync_organizations(user, groups)
+    else:
+        _join_first_organization(user)
     _sync_superuser(user, groups)
     return user
+
+
+def _may_log_in(groups):
+    if settings.OIDC_ALLOWED_GROUPS and not groups & set(settings.OIDC_ALLOWED_GROUPS):
+        return False
+    return not settings.OIDC_ORGANIZATION_GROUPS or bool(_organization_groups(groups))
+
+
+def _withdraw_access(claims):
+    """Somebody who left all groups keeps no rights that an open session or an API token could still use."""
+    identity = OIDCIdentity.objects.select_related('user').filter(issuer=claims['iss'], subject=claims['sub']).first()
+    if identity:
+        if settings.OIDC_ORGANIZATION_GROUPS:
+            _sync_organizations(identity.user, set())
+        _sync_superuser(identity.user, set())
 
 
 def _find_or_create(claims):
@@ -78,7 +98,56 @@ def _check_may_link(user, claims):
         )
 
 
-def _join_organization(user):
+def _is_admin(groups):
+    return bool(groups & set(settings.OIDC_ADMIN_GROUPS))
+
+
+def _organization_groups(groups):
+    """The groups whose organizations the person belongs to. The first one is where they start."""
+    own = [group for group in settings.OIDC_ORGANIZATION_GROUPS if group in groups]
+    if _is_admin(groups):
+        return own + [group for group in settings.OIDC_ORGANIZATION_GROUPS if group not in own]
+    return own
+
+
+@transaction.atomic
+def _sync_organizations(user, groups):
+    """Make the memberships match the groups. Organizations that belong to no group are left alone."""
+    organizations = [_organization_for_group(group) for group in _organization_groups(groups)]
+    for organization in organizations:
+        organization.add_user(user)
+    memberships = OrganizationMember.objects.filter(user=user)
+    # The group decides, also for somebody who was removed in Label Studio before
+    memberships.filter(organization__in=organizations, deleted_at__isnull=False).update(deleted_at=None)
+    memberships.filter(organization__oidc_organization__isnull=False).exclude(organization__in=organizations).delete()
+
+    current = memberships.filter(deleted_at__isnull=True)
+    if not current.filter(organization=user.active_organization_id).exists():
+        other = current.first()
+        user.active_organization = organizations[0] if organizations else other and other.organization
+        user.save(update_fields=['active_organization'])
+
+
+def _organization_for_group(group):
+    links = OIDCOrganization.objects.select_related('organization').filter(group=group)
+    link = links.first()
+    if link:
+        return link.organization
+    try:
+        with transaction.atomic():
+            # No owner: a user can own only one organization, and nobody should own the one of their team
+            organization = Organization.objects.create(title=organization_title(group), created_by=None)
+            organization.jwt.legacy_api_tokens_enabled = settings.LABEL_STUDIO_ENABLE_LEGACY_API_TOKEN
+            organization.jwt.save()
+            OIDCOrganization.objects.create(group=group, organization=organization)
+    except IntegrityError:
+        # Somebody else of the group logged in for the first time at the same moment
+        return links.get().organization
+    logger.warning('OIDC login: created organization %s for group %s', organization.pk, group)
+    return organization
+
+
+def _join_first_organization(user):
     organization = Organization.objects.order_by('pk').first()
     if organization is None:
         organization = Organization.create_organization(created_by=user, title='Label Studio')
@@ -94,7 +163,7 @@ def _join_organization(user):
 def _sync_superuser(user, groups):
     if not settings.OIDC_ADMIN_GROUPS:
         return
-    is_admin = bool(groups & set(settings.OIDC_ADMIN_GROUPS))
+    is_admin = _is_admin(groups)
     if user.is_superuser != is_admin or user.is_staff != is_admin:
         user.is_superuser = user.is_staff = is_admin
         user.save(update_fields=['is_superuser', 'is_staff'])
