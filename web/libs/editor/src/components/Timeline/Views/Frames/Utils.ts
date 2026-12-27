@@ -2,7 +2,7 @@ import { clamp } from "../../../../utils/utilities";
 import type { TimelineRegionKeyframe } from "../../Types";
 
 /** Default timeline viewport height when `timelineHeight` is not set on `<Video>`. */
-export const DEFAULT_TIMELINE_VIEWPORT_HEIGHT = 64;
+export const DEFAULT_TIMELINE_VIEWPORT_HEIGHT = 240;
 
 const KEYPOINT_ROW_HEIGHT = 24;
 const KEYPOINT_VIRTUAL_OVERSCAN = 5;

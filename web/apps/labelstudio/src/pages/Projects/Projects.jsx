@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useParams as useRouterParams } from "react-router";
 import { Redirect } from "react-router-dom";
-import { Button, Spinner } from "@humansignal/ui";
+import { Button, SearchInput, Spinner } from "@humansignal/ui";
 import { Oneof } from "../../components/Oneof/Oneof";
 import { ApiContext } from "../../providers/ApiProvider";
 import { useContextProps } from "../../providers/RoutesProvider";
@@ -26,6 +26,7 @@ export const ProjectsPage = () => {
   const [networkState, setNetworkState] = React.useState(null);
   const [currentPage, setCurrentPage] = useState(getCurrentPage());
   const [totalItems, setTotalItems] = useState(1);
+  const [search, setSearch] = useState("");
   const setContextProps = useContextProps();
 
   useUpdatePageTitle("Projects");
@@ -37,11 +38,12 @@ export const ProjectsPage = () => {
 
   const closeModal = () => setModal(false);
 
-  const fetchProjects = async (page = currentPage, pageSize = defaultPageSize) => {
+  const fetchProjects = async (page = currentPage, pageSize = defaultPageSize, query = search) => {
     setNetworkState("loading");
     abortController.renew(); // Cancel any in flight requests
 
     const requestParams = { page, page_size: pageSize };
+    if (query) requestParams.search = query;
 
     requestParams.include = [
       "id",
@@ -105,6 +107,11 @@ export const ProjectsPage = () => {
     await fetchProjects(page, pageSize);
   };
 
+  const searchProjects = (query) => {
+    setCurrentPage(1);
+    fetchProjects(1, defaultPageSize, query);
+  };
+
   React.useEffect(() => {
     fetchProjects();
   }, []);
@@ -112,11 +119,24 @@ export const ProjectsPage = () => {
   React.useEffect(() => {
     // there is a nice page with Create button when list is empty
     // so don't show the context button in that case
-    setContextProps({ openModal, showButton: projectsList.length > 0 });
-  }, [projectsList.length]);
+    setContextProps({ openModal, showButton: projectsList.length > 0 || search !== "" });
+  }, [projectsList.length, search]);
 
   return (
     <div className={cn("projects-page").toClassName()}>
+      <SearchInput
+        placeholder="Search projects, press Enter"
+        aria-label="Search projects"
+        wrapperClassName={cn("projects-page").elem("search").toClassName()}
+        value={search}
+        onChange={(e) => {
+          setSearch(e.target.value);
+          if (e.target.value === "") searchProjects("");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") searchProjects(search);
+        }}
+      />
       <Oneof value={networkState}>
         <div className={cn("projects-page").elem("loading").toClassName()} case="loading">
           <Spinner size="large" />
@@ -130,6 +150,8 @@ export const ProjectsPage = () => {
               loadNextPage={loadNextPage}
               pageSize={defaultPageSize}
             />
+          ) : search ? (
+            <div className={cn("projects-page").elem("no-results").toClassName()}>No projects found</div>
           ) : (
             <EmptyProjectsList openModal={openModal} />
           )}
