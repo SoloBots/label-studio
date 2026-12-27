@@ -6,13 +6,14 @@ from core.middleware import enforce_csrf_checks
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseNotAllowed
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_http_methods
 from oidc_login import provider
 from oidc_login.accounts import LoginDenied, user_for_claims
+from organizations.models import Organization
 from users import step_up
 from users.functions import login as start_session
 from users.views import user_login as password_login
@@ -44,6 +45,24 @@ def login(request):
 @login_required
 def reauthenticate(request):
     return _start(request, force_login=True)
+
+
+@never_cache
+@require_http_methods(['GET', 'POST'])
+@enforce_csrf_checks
+@login_required
+def organization(request):
+    """Choose the organization to work in. Label Studio only shows the projects of one at a time."""
+    user = request.user
+    organizations = Organization.objects.filter(
+        organizationmember__user=user, organizationmember__deleted_at__isnull=True
+    ).order_by('title')
+    if request.method == 'POST':
+        pk = request.POST.get('organization', '')
+        user.active_organization = get_object_or_404(organizations, pk=pk if pk.isdecimal() else None)
+        user.save(update_fields=['active_organization'])
+        return redirect('main')
+    return render(request, 'oidc_login/organization.html', {'organizations': organizations})
 
 
 @never_cache

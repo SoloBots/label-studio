@@ -68,7 +68,7 @@ export const Menubar = ({ enabled, defaultOpened, defaultPinned, children, onSid
   const { user, isLoading } = useAuth();
   const location = useFixedLocation();
 
-  const _config = useConfig();
+  const config = useConfig();
   const [sidebarOpened, setSidebarOpened] = useState(defaultOpened ?? false);
   const [sidebarPinned, setSidebarPinned] = useState(defaultPinned ?? false);
   const [accountMenuOpened, setAccountMenuOpened] = useState(false);
@@ -192,6 +192,14 @@ export const Menubar = ({ enabled, defaultOpened, defaultPinned, children, onSid
                   href={pages.AccountSettingsPage.path}
                 />
                 {/* <Menu.Item label="Dark Mode"/> */}
+                {config.organization_menu && (
+                  <Menu.Item
+                    icon={<AppPeopleIcon />}
+                    label={`Organization: ${config.organization_menu.title}`}
+                    href={config.organization_menu.url}
+                    data-external
+                  />
+                )}
                 <Menu.Item
                   icon={<AppDoorIcon />}
                   label="Log Out"
