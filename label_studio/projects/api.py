@@ -19,6 +19,7 @@ from data_manager.functions import filters_ordering_selected_items_exist, get_pr
 from django.conf import settings
 from django.db import IntegrityError
 from django.db.models import F, Prefetch
+from django.db.models.functions import Lower
 from django.http import Http404
 from django.utils.decorators import method_decorator
 from django_filters import CharFilter, FilterSet
@@ -184,7 +185,7 @@ class ProjectListAPI(generics.ListCreateAPIView):
         sparse_fields = self.get_sparse_fields()
         filter = serializer.validated_data.get('filter')
         projects = Project.objects.filter(organization=self.request.user.active_organization).order_by(
-            F('pinned_at').desc(nulls_last=True), '-created_at'
+            F('pinned_at').desc(nulls_last=True), Lower('title'), '-created_at'
         )
         search = serializer.validated_data.get('search')
         if search:

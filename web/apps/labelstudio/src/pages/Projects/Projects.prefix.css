@@ -19,6 +19,16 @@
     grid-template-columns: repeat(4, 1fr);
   }
 
+  &__search {
+    width: 320px;
+    margin: 24px 40px 0;
+  }
+
+  &__no-results {
+    padding: 40px;
+    color: var(--color-neutral-content);
+  }
+
   &__link {
     color: var(--color-neutral-content);
     display: block;
