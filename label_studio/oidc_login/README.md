@@ -21,7 +21,7 @@ Environment variables:
 | `OIDC_SCOPES` | `openid email profile` | |
 
 `LABEL_STUDIO_HOST` must be the public address. The redirect address for the client is
-`<LABEL_STUDIO_HOST>/oidc/callback/`. Also set `SESSION_COOKIE_SECURE=true` when that is an https address.
+`<LABEL_STUDIO_HOST>/oidc/callback/`. Also set `SESSION_COOKIE_SECURE=1` (a number, not `true`) when that is an https address.
 
 ## Which user somebody gets
 1. The one that is linked to their account at the provider. The link uses the account's fixed id, so it survives a new
