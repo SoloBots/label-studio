@@ -1,0 +1,14 @@
+{% extends 'simple.html' %}
+{% load static %}
+
+{% block head %}
+  <link rel="stylesheet" href="{{ settings.HOSTNAME }}{% static 'css/login.css' %}"/>
+{% endblock %}
+
+{% block content %}
+<div class="login_page">
+  <h1>Label Studio</h1>
+  <p>{{ message }}</p>
+  <p><a href="{{ login_url }}" class="ls-button ls-button_look_primary">Log in with {{ settings.OIDC_PROVIDER_NAME }}</a></p>
+</div>
+{% endblock %}

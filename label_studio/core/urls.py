@@ -110,6 +110,10 @@ urlpatterns = [
     path('docs/api/schema/yaml/', SpectacularYAMLAPIView.as_view(), name='schema-yaml'),
 ]
 
+# Fork only, see oidc_login/README.md. First in the list: replaces the original login pages.
+if settings.OIDC_ENABLED:
+    urlpatterns = [path('', include('oidc_login.urls'))] + urlpatterns
+
 if settings.DEBUG:
     try:
         import debug_toolbar
