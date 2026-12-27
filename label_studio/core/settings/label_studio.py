@@ -63,3 +63,8 @@ except IOError:
     FEATURE_FLAGS_FROM_FILE = False
 
 STORAGE_PERSISTENCE = get_bool_env('STORAGE_PERSISTENCE', True)
+
+# Login through an OpenID Connect provider like Keycloak (fork only, see oidc_login/README.md)
+from label_studio.oidc_login.conf import configure as configure_oidc_login
+
+configure_oidc_login(globals())
