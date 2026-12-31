@@ -108,7 +108,7 @@ def callback(request):
     step_up.mark_federated_login(request)
     start_session(request, user, backend='django.contrib.auth.backends.ModelBackend')
     if _entered_credentials_recently(claims):
-        step_up.record_step_up(request)
+        step_up.record_step_up(request, step_up.ACCOUNT)
     return redirect(next_url)
 
 

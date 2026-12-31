@@ -11,5 +11,8 @@ def step_up_method(user):
     return step_up.METHOD_REAUTHENTICATE
 
 
-def reauthenticate_url(request):
-    return reverse('oidc-reauthenticate')
+def step_up_challenge(request, organization, sources):
+    # One provider for all organizations, so a fresh login there counts for the whole account
+    if step_up.ACCOUNT in sources:
+        return None
+    return {'method': step_up_method(request.user), 'reauthenticate_url': reverse('oidc-reauthenticate')}

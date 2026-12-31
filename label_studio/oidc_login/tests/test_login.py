@@ -90,7 +90,7 @@ def oidc_settings(settings):
     settings.DISABLE_SIGNUP_WITHOUT_LINK = True
     settings.LOGOUT_REDIRECT_URL = '/user/login/?signed_out=1'
     settings.STEP_UP_METHOD = 'oidc_login.step_up.step_up_method'
-    settings.STEP_UP_REAUTHENTICATE_URL = 'oidc_login.step_up.reauthenticate_url'
+    settings.STEP_UP_CHALLENGE = 'oidc_login.step_up.step_up_challenge'
     cache.clear()
     return settings
 

@@ -55,7 +55,7 @@ def configure(settings):
         LOGOUT_REDIRECT_URL=(settings.get('FORCE_SCRIPT_NAME') or '') + '/user/login/?signed_out=1',
         # Creating API tokens asks people to prove who they are (users/step_up.py)
         STEP_UP_METHOD='oidc_login.step_up.step_up_method',
-        STEP_UP_REAUTHENTICATE_URL='oidc_login.step_up.reauthenticate_url',
+        STEP_UP_CHALLENGE='oidc_login.step_up.step_up_challenge',
     )
 
 
